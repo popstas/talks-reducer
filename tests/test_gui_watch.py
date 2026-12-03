@@ -13,6 +13,7 @@ from talks_reducer.gui.watch import (
     WatchController,
     is_processed,
     latest_video,
+    normalize_watch_path,
 )
 
 
@@ -116,6 +117,24 @@ def test_refresh_button_shows_convert_for_raw_file(tmp_path):
     assert gui.watch_button.visible is True
     assert gui.watch_button.kwargs["text"] == "Convert raw.mp4"
     assert gui.open_button.visible is False
+
+
+def test_refresh_button_accepts_quoted_watch_directory(tmp_path):
+    _touch(tmp_path / "raw.mp4", 1000)
+    gui = _make_watch_gui(tmp_path)
+    gui.watch_directory_var = SimpleNamespace(get=lambda: f' "{tmp_path}" ')
+
+    WatchController(gui).refresh_candidate()
+
+    assert gui.watch_button.kwargs["text"] == "Convert raw.mp4"
+
+
+def test_normalize_watch_path_strips_one_matching_quote_pair():
+    assert normalize_watch_path('"C:\\Videos"') == "C:\\Videos"
+    assert normalize_watch_path("  'C:\\Videos'  ") == "C:\\Videos"
+    assert normalize_watch_path('"C:\\Videos') == '"C:\\Videos'
+    assert normalize_watch_path('""') == ""
+    assert normalize_watch_path("C:\\Videos") == "C:\\Videos"
 
 
 def test_refresh_button_shows_open_last_for_processed_file(tmp_path):

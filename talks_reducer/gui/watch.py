@@ -44,6 +44,20 @@ def latest_video(directory) -> Optional[Path]:
     return max(candidates)[2]
 
 
+def normalize_watch_path(raw: str) -> str:
+    """Return *raw* without surrounding whitespace and one pair of matching quotes.
+
+    Windows Explorer's "Copy as path" wraps the folder in double quotes, and a
+    pasted ``"C:\\Users\\me\\Videos"`` is otherwise taken literally, so the quoted
+    name never resolves to a directory.
+    """
+
+    text = raw.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1].strip()
+    return text
+
+
 def is_processed(path) -> bool:
     """Return ``True`` when *path*'s name carries a processed-output marker."""
 
@@ -86,7 +100,7 @@ class WatchController:
     def _watch_directory(self) -> Optional[Path]:
         if not self.gui.watch_enabled_var.get():
             return None
-        raw = str(self.gui.watch_directory_var.get()).strip()
+        raw = normalize_watch_path(str(self.gui.watch_directory_var.get()))
         if not raw:
             return None
         folder = Path(raw)
