@@ -1034,10 +1034,34 @@ class TalksReducerGUI:
             else:
                 remove_only.grid_remove()
 
-    def _update_cut_range_for_input(self) -> None:
-        """Set the slider range from the duration of the first queued input."""
+    def _cut_source_path(self) -> Optional[str]:
+        """Return the file the Cut video sliders describe.
 
-        if not self.input_files:
+        The first queued input wins. With an empty queue the watch folder's
+        pending recording stands in, because **Convert** on the watch button
+        only queues it at click time — without this fallback the sliders keep
+        their ``0..0`` range and cannot be moved while waiting to convert.
+        """
+
+        if self.input_files:
+            return self.input_files[0]
+        watch = getattr(self, "watch", None)
+        pending = watch.pending_input() if watch is not None else None
+        return str(pending) if pending is not None else None
+
+    def _on_watch_candidate_changed(self) -> None:
+        """Re-range the Cut video sliders when the watched recording changes."""
+
+        if self.input_files or not self.cut_enabled_var.get():
+            return
+        self._update_cut_range_for_input()
+        self._on_cut_slider_change("start")
+
+    def _update_cut_range_for_input(self) -> None:
+        """Set the slider range from the duration of :meth:`_cut_source_path`."""
+
+        source = self._cut_source_path()
+        if not source:
             return
         try:
             from ..ffmpeg import get_video_duration
@@ -1046,7 +1070,7 @@ class TalksReducerGUI:
 
         duration = 0.0
         try:
-            duration = float(get_video_duration(self.input_files[0]))
+            duration = float(get_video_duration(source))
         except Exception:
             duration = 0.0
 

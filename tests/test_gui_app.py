@@ -665,6 +665,13 @@ def test_on_cut_entry_commit_rejects_invalid_input():
     assert gui.cut_start_text_var.get() == "00:00:12.000"
 
 
+def _bind_cut_source(gui):
+    """Attach the real ``_cut_source_path`` to a ``SimpleNamespace`` GUI stub."""
+
+    gui._cut_source_path = lambda: app.TalksReducerGUI._cut_source_path(gui)
+    return gui
+
+
 def test_update_cut_range_sets_slider_to_duration(monkeypatch):
     import talks_reducer.ffmpeg as ffmpeg_module
 
@@ -680,6 +687,7 @@ def test_update_cut_range_sets_slider_to_duration(monkeypatch):
         cut_end_var=_RecordingVar(0.0),
         _cut_duration=0.0,
     )
+    _bind_cut_source(gui)
 
     app.TalksReducerGUI._update_cut_range_for_input(gui)
 
@@ -704,6 +712,7 @@ def test_update_cut_range_clamps_stale_values_to_shorter_duration(monkeypatch):
         cut_end_var=_RecordingVar(300.0),
         _cut_duration=0.0,
     )
+    _bind_cut_source(gui)
 
     app.TalksReducerGUI._update_cut_range_for_input(gui)
 
@@ -729,11 +738,73 @@ def test_update_cut_range_clamps_stale_values_to_shorter_duration(monkeypatch):
 
 
 def test_update_cut_range_no_input_is_noop():
-    gui = SimpleNamespace(input_files=[], _cut_duration=0.0)
+    gui = _bind_cut_source(SimpleNamespace(input_files=[], _cut_duration=0.0))
 
     app.TalksReducerGUI._update_cut_range_for_input(gui)
 
     assert gui._cut_duration == 0.0
+
+
+def test_update_cut_range_uses_pending_watch_recording(monkeypatch, tmp_path):
+    """Watch mode queues its file only on Convert, so the sliders read it first."""
+
+    import talks_reducer.ffmpeg as ffmpeg_module
+
+    probed: list = []
+    monkeypatch.setattr(
+        ffmpeg_module,
+        "get_video_duration",
+        lambda path: probed.append(path) or 90.0,
+    )
+    recording = tmp_path / "raw.mp4"
+    start_slider = _RecordingSlider()
+    end_slider = _RecordingSlider()
+    gui = SimpleNamespace(
+        input_files=[],
+        watch=SimpleNamespace(pending_input=lambda: recording),
+        cut_start_slider=start_slider,
+        cut_end_slider=end_slider,
+        cut_start_var=_RecordingVar(0.0),
+        cut_end_var=_RecordingVar(0.0),
+        _cut_duration=0.0,
+    )
+    _bind_cut_source(gui)
+
+    app.TalksReducerGUI._update_cut_range_for_input(gui)
+
+    assert probed == [str(recording)]
+    assert start_slider.configure_calls[-1]["to"] == 90.0
+    assert end_slider.configure_calls[-1]["to"] == 90.0
+    assert gui.cut_end_var.get() == 90.0
+
+
+def test_cut_source_path_prefers_queued_input(tmp_path):
+    gui = SimpleNamespace(
+        input_files=["queued.mp4"],
+        watch=SimpleNamespace(pending_input=lambda: tmp_path / "raw.mp4"),
+    )
+
+    assert app.TalksReducerGUI._cut_source_path(gui) == "queued.mp4"
+
+
+def test_on_watch_candidate_changed_reranges_only_with_empty_queue():
+    calls: list = []
+
+    def make(input_files, cut_enabled):
+        return SimpleNamespace(
+            input_files=input_files,
+            cut_enabled_var=SimpleNamespace(get=lambda: cut_enabled),
+            _update_cut_range_for_input=lambda: calls.append("range"),
+            _on_cut_slider_change=lambda which: calls.append(which),
+        )
+
+    app.TalksReducerGUI._on_watch_candidate_changed(make([], True))
+    assert calls == ["range", "start"]
+
+    calls.clear()
+    app.TalksReducerGUI._on_watch_candidate_changed(make(["queued.mp4"], True))
+    app.TalksReducerGUI._on_watch_candidate_changed(make([], False))
+    assert calls == []
 
 
 def test_update_cut_convert_button_shows_in_advanced_cut():

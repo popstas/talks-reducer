@@ -188,3 +188,33 @@ def test_refresh_button_yields_slot_to_active_run(tmp_path):
     WatchController(gui).refresh_candidate()
 
     assert gui.watch_button.visible is False
+
+
+def test_refresh_candidate_notifies_gui_only_when_candidate_changes(tmp_path):
+    _touch(tmp_path / "first.mp4", 1000)
+    gui = _make_watch_gui(tmp_path)
+    notified: list[bool] = []
+    gui._on_watch_candidate_changed = lambda: notified.append(True)
+    controller = WatchController(gui)
+
+    controller.refresh_candidate()
+    controller.refresh_candidate()  # same newest file: no re-probe
+    assert notified == [True]
+
+    _touch(tmp_path / "second.mp4", 2000)
+    controller.refresh_candidate()
+    assert notified == [True, True]
+
+
+def test_pending_input_is_raw_candidate_only(tmp_path):
+    raw = _touch(tmp_path / "raw.mp4", 1000)
+    gui = _make_watch_gui(tmp_path)
+    controller = WatchController(gui)
+
+    assert controller.pending_input() is None
+    controller.refresh_candidate()
+    assert controller.pending_input() == raw
+
+    _touch(tmp_path / "raw_speedup.mp4", 2000)
+    controller.refresh_candidate()
+    assert controller.pending_input() is None

@@ -111,9 +111,24 @@ class WatchController:
 
         directory = self._watch_directory()
         candidate = latest_video(directory) if directory is not None else None
+        changed = candidate != self._candidate
         self._candidate = candidate
         self._processed = is_processed(candidate) if candidate is not None else False
         self.refresh_button()
+        if changed:
+            notify = getattr(self.gui, "_on_watch_candidate_changed", None)
+            if callable(notify):
+                notify()
+
+    def pending_input(self) -> Optional[Path]:
+        """Return the raw recording **Convert** would process, if any.
+
+        Processed outputs are excluded: the button only offers to open them.
+        """
+
+        if self._candidate is None or self._processed:
+            return None
+        return self._candidate
 
     @staticmethod
     def _display_name(name: str) -> str:
