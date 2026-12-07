@@ -301,7 +301,13 @@ that slot with the Stop/Open/Drop button via `refresh_button`: it reads
 newest file's name already contains a processed marker (`_speedup` or
 `_small`). The button itself is visible in both Simple and Advanced modes even
 though the folder chooser is Advanced-only. The enabled flag and chosen path
-persist via `GUIPreferences` (`watch_enabled`, `watch_directory`).
+persist via `GUIPreferences` (`watch_enabled`, `watch_directory`). **Convert**
+queues the recording only at click time, so with an empty queue the Cut video
+sliders take their range from `WatchController.pending_input()` (the raw
+candidate, never an "Open last" output) via `gui._cut_source_path`;
+`refresh_candidate` calls `gui._on_watch_candidate_changed` only when the newest
+file changes, so the 2s poll does not re-run ffprobe. Without that fallback the
+sliders kept their `0..0` range and could not be moved before converting.
 - **Advanced** — reveals optional controls for the output path, temp folder,
 timing/audio knobs mirrored from the command line, and an appearance picker
 that can force dark or light mode or follow your operating system. The block
