@@ -1,6 +1,13 @@
 # Changelog
 
 
+## v1.10.3 - 2026-12-07
+
+### Bug Fixes
+
+- Let Cut video sliders move while a watched recording waits to convert
+- Accept quoted paths in the watch directory field
+
 ## v1.10.2 - 2026-11-23
 
 ### Bug Fixes
