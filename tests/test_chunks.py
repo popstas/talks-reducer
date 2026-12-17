@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
@@ -13,6 +15,7 @@ from talks_reducer.chunks import (
     build_chunks,
     detect_loud_frames,
     get_tree_expression,
+    map_chunks_to_output_frames,
 )
 
 
@@ -345,3 +348,21 @@ def test_apply_long_pauses_absorbs_isolated_sound_separated_by_two_seconds():
     result = apply_long_pauses(chunks, min_frames=1800, tolerance_frames=60)
 
     assert result == [[0, 6000, LONG_PAUSE_SPEED_INDEX], [6000, 6100, 1]]
+
+
+SPEEDS = [4.0, 2.0, math.inf, 4.0]
+
+
+def test_map_chunks_to_output_frames_halves_sounded_chunk() -> None:
+    assert map_chunks_to_output_frames([[0, 300, 1]], SPEEDS) == [[0, 300, 0, 150]]
+
+
+def test_map_chunks_to_output_frames_collapses_removed_piece() -> None:
+    result = map_chunks_to_output_frames(
+        [[0, 100, 1], [100, 200, REMOVED_SPEED_INDEX], [200, 300, 1]], SPEEDS
+    )
+    assert result == [[0, 100, 0, 50], [100, 200, 50, 50], [200, 300, 50, 100]]
+
+
+def test_map_chunks_to_output_frames_rounds_up_fractional_frames() -> None:
+    assert map_chunks_to_output_frames([[0, 5, 1]], [1.0, 2.0])[0][3] == 3
