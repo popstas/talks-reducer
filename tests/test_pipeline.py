@@ -729,6 +729,56 @@ def test_speed_up_video_caps_trim_at_eof(tmp_path, monkeypatch) -> None:
     assert encode_totals == [240]
 
 
+def test_no_audio_input_speeds_up_by_sounded_speed(tmp_path, monkeypatch) -> None:
+    """A video without audio plays at the sounded speed from start to end."""
+
+    video_kwargs, encode_totals = _run_no_audio_pipeline(
+        tmp_path, monkeypatch, {"silent_speed": 2.0, "sounded_speed": 2.0}
+    )
+
+    assert "setpts=N*0.5" in video_kwargs["filter_text"]
+    assert encode_totals == [150]
+    assert video_kwargs["keep_input_audio"] is False
+
+
+def test_no_audio_input_speedup_uses_trimmed_span(tmp_path, monkeypatch) -> None:
+    """The sounded speed applies to the trimmed span: 3s at 30 fps, halved."""
+
+    _, encode_totals = _run_no_audio_pipeline(
+        tmp_path,
+        monkeypatch,
+        {"sounded_speed": 2.0, "cut_start_seconds": 2.0, "cut_end_seconds": 5.0},
+    )
+
+    assert encode_totals == [45]
+
+
+def test_no_audio_input_applies_remove_ranges(tmp_path, monkeypatch) -> None:
+    """Remove ranges cut a video without audio instead of being dropped."""
+
+    video_kwargs, encode_totals = _run_no_audio_pipeline(
+        tmp_path, monkeypatch, {"remove_ranges": ((2.0, 4.0),)}
+    )
+
+    assert "setpts=" in video_kwargs["filter_text"]
+    assert encode_totals == [240]
+
+
+def test_no_audio_input_ignores_silent_and_long_pause_speeds(
+    tmp_path, monkeypatch
+) -> None:
+    """Without audio there is no silence, so only the sounded speed counts."""
+
+    video_kwargs, encode_totals = _run_no_audio_pipeline(
+        tmp_path,
+        monkeypatch,
+        {"silent_speed": 10.0, "long_pause_speed": 20.0, "vad": True},
+    )
+
+    assert video_kwargs["filter_text"] == "fps=30.0"
+    assert encode_totals == [300]
+
+
 def test_speed_up_video_mp3_uses_audio_only_command(tmp_path, monkeypatch) -> None:
     """With ``video_codec="mp3"`` the pipeline renders via the audio-only builder."""
 
