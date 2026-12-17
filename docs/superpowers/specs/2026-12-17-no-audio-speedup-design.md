@@ -35,8 +35,9 @@ speed.
 
 ## Design
 
-- In `pipeline.py`, when `has_audio` is false and speeds are not neutral (or remove ranges are
-  set), build chunks `[[0, frame_count, 1]]` from the effective (cut-trimmed) frame count, apply
+- In `pipeline.py`, when `has_audio` is false and `sounded_speed` ≠ 1 (or remove ranges are
+  set), build chunks. Silent and long-pause speeds play no part here, so a silent input on the
+  default options (silent 4, sounded 1) keeps today's scale-only graph. Build chunks `[[0, frame_count, 1]]` from the effective (cut-trimmed) frame count, apply
   remove ranges, and compute `updated_chunks` without touching audio — the same
   `[start, end, new_start, new_end]` output-frame mapping `process_audio_chunks` produces
   (`chunk[:2] + [start_output_frame, end_output_frame]`, removed chunks collapsing to zero
