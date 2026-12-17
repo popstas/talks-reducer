@@ -255,6 +255,40 @@ def _speed_filter_graph(
     return ",".join(parts)
 
 
+def _write_speed_filter_graph(
+    updated_chunks: list[list[int]],
+    *,
+    job_temp_path: Path,
+    options: ProcessingOptions,
+    frame_rate: float,
+    output_frame_rate: float,
+    original_width: float,
+    original_height: int,
+    spherical_info: SphericalInfo | None,
+    reporter: ProgressReporter,
+) -> Path:
+    """Write the ``setpts`` filter script that retimes *updated_chunks*.
+
+    Shared by inputs whose chunks come from their audio and by inputs without
+    audio, whose single sounded chunk is synthesised from the frame count.
+    """
+
+    expression = chunk_utils.get_tree_expression(updated_chunks)
+    scale_part = _scale_filter_part(
+        options,
+        original_width=original_width,
+        original_height=original_height,
+        spherical_info=spherical_info,
+        reporter=reporter,
+    )
+    filter_graph_path = job_temp_path / "filterGraph.txt"
+    with open(filter_graph_path, "w", encoding="utf-8") as filter_graph_file:
+        filter_graph_file.write(
+            _speed_filter_graph(scale_part, frame_rate, output_frame_rate, expression)
+        )
+    return filter_graph_path
+
+
 def _scale_output_frames(frames: int, source_fps: float, output_fps: float) -> int:
     """Convert a source-rate frame count into output frames under an fps cap."""
 
@@ -630,16 +664,27 @@ def speed_up_video(
 
     # Check if the video has an audio stream
     has_audio = audio_utils.has_audio_stream(os.fspath(input_path))
+    # Without audio there is no silence to find, so the whole video counts as
+    # sounded: only the sounded speed and remove ranges can change it.
+    no_audio_speedup = not has_audio and (
+        not math.isclose(options.sounded_speed, 1.0, rel_tol=1e-9, abs_tol=1e-9)
+        or bool(remove_ranges)
+    )
     if not has_audio:
         if is_mp3_output:
             dependencies.delete_path(job_temp_path)
             raise ValueError("mp3 output requires an audio stream")
-        reporter.log(
-            "No audio stream found. Video will be re-encoded without speed modification."
-        )
-        if remove_ranges:
-            reporter.log("Warning: Remove ranges need an audio stream; ignoring them.")
-            remove_ranges = []
+        if no_audio_speedup:
+            reporter.log(
+                "No audio stream found. Speeding up the whole video at the "
+                f"sounded speed ({options.sounded_speed:g}x)."
+            )
+        else:
+            reporter.log(
+                "No audio stream found. Video will be re-encoded without speed modification."
+            )
+        if options.vad:
+            reporter.log("Voice detection skipped: no audio stream.")
 
     # Detected per codec (not every GPU encodes AV1) and only once the job is
     # known to need a video encode, so mp3 exports never spawn a probe.
@@ -796,21 +841,41 @@ def speed_up_video(
 
         _raise_if_stopped(reporter, temp_path=job_temp_path, dependencies=dependencies)
 
-        expression = chunk_utils.get_tree_expression(updated_chunks)
-        filter_graph_path = job_temp_path / "filterGraph.txt"
-        with open(filter_graph_path, "w", encoding="utf-8") as filter_graph_file:
-            scale_part = _scale_filter_part(
-                options,
-                original_width=original_width,
-                original_height=original_height,
-                spherical_info=spherical_info,
-                reporter=reporter,
-            )
-            filter_graph_file.write(
-                _speed_filter_graph(
-                    scale_part, frame_rate, output_frame_rate, expression
-                )
-            )
+        filter_graph_path = _write_speed_filter_graph(
+            updated_chunks,
+            job_temp_path=job_temp_path,
+            options=options,
+            frame_rate=frame_rate,
+            output_frame_rate=output_frame_rate,
+            original_width=original_width,
+            original_height=original_height,
+            spherical_info=spherical_info,
+            reporter=reporter,
+        )
+    elif no_audio_speedup:
+        chunks = [[0, max(0, estimated_total_frames), 1]]
+        if remove_ranges:
+            chunks = chunk_utils.apply_remove_ranges(chunks, remove_ranges, frame_rate)
+        updated_chunks = chunk_utils.map_chunks_to_output_frames(
+            chunks,
+            [
+                options.silent_speed,
+                options.sounded_speed,
+                math.inf,
+                options.silent_speed,
+            ],
+        )
+        filter_graph_path = _write_speed_filter_graph(
+            updated_chunks,
+            job_temp_path=job_temp_path,
+            options=options,
+            frame_rate=frame_rate,
+            output_frame_rate=output_frame_rate,
+            original_width=original_width,
+            original_height=original_height,
+            spherical_info=spherical_info,
+            reporter=reporter,
+        )
     else:
         if has_audio and neutral_speeds:
             reporter.log(
@@ -896,10 +961,10 @@ def speed_up_video(
     _raise_if_stopped(reporter, temp_path=job_temp_path, dependencies=dependencies)
 
     try:
-        if has_audio and updated_chunks:
+        if updated_chunks:
             final_total_frames = updated_chunks[-1][3] if updated_chunks else 0
         else:
-            # No audio - use the (possibly trimmed) effective frame count
+            # No retiming - use the (possibly trimmed) effective frame count
             final_total_frames = (
                 effective_frame_count if effective_frame_count > 0 else 0
             )

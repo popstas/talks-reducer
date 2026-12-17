@@ -201,7 +201,10 @@ launches.
 - Automatically detects GPU encoders — NVENC on NVIDIA, AMF on AMD and Quick Sync on Intel for HEVC/AV1, VideoToolbox for HEVC on macOS — so you no longer need to pass `--cuda`
 
 ## Processing Pipeline
-1. Validate that each input file contains an audio stream using `ffprobe`.
+1. Check each input for an audio stream using `ffprobe`. An input without one has no silence to find:
+   when `sounded_speed` is not 1 or remove ranges are set, the pipeline synthesises one sounded chunk over
+   the trimmed frame count (`chunks.map_chunks_to_output_frames`) and writes the same `setpts` graph as
+   the audio path; otherwise it re-encodes at 1x.
 2. Extract audio and calculate loudness to identify silent regions.
 3. Stretch the non-silent segments with `audiotsm` to maintain speech clarity.
 4. Stitch the processed audio and video together with FFmpeg on the detected hardware encoder: NVENC for every codec, AMF or QSV for HEVC and AV1, VideoToolbox for HEVC on macOS. H.264 stays on `libx264` for AMF, QSV and VideoToolbox, where it is both faster and smaller. A failed GPU encode re-runs on the CPU and clears that codec's detection cache.

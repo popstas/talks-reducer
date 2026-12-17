@@ -119,6 +119,10 @@ video first and names the result after the first part. In the desktop GUI, dropp
 files asks whether to glue them; answering **Yes** opens a **Glue order** list sorted by file
 name, where you can move parts up or down (buttons, Alt+↑/↓, or drag) before gluing starts.
 
+A video without an audio track has no silence to find, so it plays at the sounded speed
+(`--sounded-speed`) from start to end; `--remove` ranges still apply, while the silent and
+long-pause speeds and `--vad` have nothing to act on.
+
 `--small` scales to 480p, 720p (default) or 1080p (`--480`, `--720`, `--1080`); `--1080` only
 downscales sources taller than 1080 px. `--fps 30|60|orig` (or any positive number) caps the
 output frame rate and never raises it. The 1080p and FPS options need an up-to-date server in

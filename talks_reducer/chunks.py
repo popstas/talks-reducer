@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import List, Sequence, Tuple
 
 import numpy as np
@@ -241,6 +242,31 @@ def _get_tree_expression_rec(chunks: Sequence[Sequence[int]]) -> str:
     return "N*{}{:+}".format(local_speedup, offset)
 
 
+def map_chunks_to_output_frames(
+    chunks: Sequence[Sequence[int]], speeds: Sequence[float]
+) -> List[List[int]]:
+    """Map ``[start, end, speed_index]`` chunks onto output frame positions.
+
+    Returns ``[start, end, out_start, out_end]`` per chunk, the shape
+    ``audio.process_audio_chunks`` produces, for inputs that have no audio to
+    measure. Each chunk advances a running output position by its length divided
+    by its speed (an infinite speed contributes nothing); both edges are rounded
+    up, as the audio path rounds its sample pointer up to whole frames.
+    """
+
+    updated: List[List[int]] = []
+    pointer = 0.0
+    for chunk in chunks:
+        start, end, speed_index = int(chunk[0]), int(chunk[1]), int(chunk[2])
+        speed = speeds[speed_index]
+        next_pointer = pointer if math.isinf(speed) else pointer + (end - start) / speed
+        updated.append(
+            [start, end, int(math.ceil(pointer)), int(math.ceil(next_pointer))]
+        )
+        pointer = next_pointer
+    return updated
+
+
 __all__ = [
     "LONG_PAUSE_SOUND_TOLERANCE_SECONDS",
     "LONG_PAUSE_SPEED_INDEX",
@@ -250,4 +276,5 @@ __all__ = [
     "detect_loud_frames",
     "build_chunks",
     "get_tree_expression",
+    "map_chunks_to_output_frames",
 ]
