@@ -1,6 +1,12 @@
 # Changelog
 
 
+## v1.10.4 - 2026-12-17
+
+### Bug Fixes
+
+- Speed up videos without an audio stream by the sounded speed
+
 ## v1.10.3 - 2026-12-07
 
 ### Bug Fixes
