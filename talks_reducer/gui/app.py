@@ -237,6 +237,7 @@ class TalksReducerGUI:
     DOWNLOAD_WAIT_INTERVAL_MS = 5000
     DOWNLOAD_WAIT_STATUS = "Waiting for download…"
     ACTIVITY_POLL_INTERVAL_MS = 5000
+    ACTIVITY_RESULT_CHECK_MS = 100
 
     def __init__(
         self,
@@ -2261,18 +2262,36 @@ class TalksReducerGUI:
         self._poll_activity()
 
     def _poll_activity(self) -> None:
-        """Fetch recent activity on a worker thread without blocking the UI."""
+        """Fetch recent activity on a worker thread without blocking the UI.
+
+        The worker must not call into Tk, ``root.after`` included: Tcl gives each
+        thread that does its own allocator cache (about 17 KB), and a Python
+        thread never frees it. A new thread every poll made that gigabytes.
+        """
 
         self._activity_poll_job = None
         url = self.local_server_url
         if not (self.server_managed and url):
             return
 
-        def worker() -> None:
-            payload = self._fetch_activity(url)
-            self._schedule_on_ui_thread(lambda: self._finish_activity_poll(payload))
+        result: list = []
+        worker = threading.Thread(
+            target=lambda: result.append(self._fetch_activity(url)), daemon=True
+        )
+        worker.start()
+        self._activity_poll_job = self.root.after(
+            self.ACTIVITY_RESULT_CHECK_MS, self._await_activity, worker, result
+        )
 
-        threading.Thread(target=worker, daemon=True).start()
+    def _await_activity(self, worker: threading.Thread, result: list) -> None:
+        """Pass the worker's payload on once it is done, checking from the UI thread."""
+
+        if worker.is_alive():
+            self._activity_poll_job = self.root.after(
+                self.ACTIVITY_RESULT_CHECK_MS, self._await_activity, worker, result
+            )
+            return
+        self._finish_activity_poll(result[0] if result else None)
 
     def _finish_activity_poll(self, payload: Optional[dict]) -> None:
         """Render a changed *payload* and schedule the next poll.
