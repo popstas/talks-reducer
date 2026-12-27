@@ -1,11 +1,17 @@
 # Changelog
 
 
+## v1.10.6 - 2026-12-27
+
+### Bug Fixes
+
+- Stop the activity poll from leaking memory every 5 seconds. This is the main macOS leak (about 290 MB a day); v1.10.5 fixed only a small part of it
+
 ## v1.10.5 - 2026-12-27
 
 ### Bug Fixes
 
-- Stop the idle server-mode window from leaking memory on macOS
+- Stop the idle server-mode window from leaking memory on macOS (only a small part of the leak, the main one is fixed in v1.10.6)
 
 ## v1.10.4 - 2026-12-17
 
