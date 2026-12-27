@@ -1970,6 +1970,7 @@ def _make_activity_gui(server_managed: bool = True, url: str = "http://1.2.3.4:9
     gui.local_server_url = url
     gui._activity_poll_job = None
     gui._activity_payload = None
+    gui.ACTIVITY_RESULT_CHECK_MS = 100
     gui.tk = SimpleNamespace(NORMAL="normal", DISABLED="disabled", END="end")
     gui._taskbar = MagicMock()
     gui._schedule_on_ui_thread = lambda callback: callback()
@@ -2190,25 +2191,53 @@ def test_start_activity_log_does_not_restart_active_poll():
     gui._poll_activity.assert_not_called()
 
 
-def test_poll_activity_runs_worker_and_finishes(monkeypatch):
+class _StubThread:
+    """Thread double that runs its target only when ``finish`` is called."""
+
+    instances: list = []
+
+    def __init__(self, target, daemon=None):
+        self._target = target
+        self.alive = False
+        _StubThread.instances.append(self)
+
+    def start(self):
+        self.alive = True
+
+    def is_alive(self):
+        return self.alive
+
+    def finish(self):
+        self._target()
+        self.alive = False
+
+
+def test_poll_activity_worker_leaves_tk_to_the_ui_thread(monkeypatch):
     gui = _make_activity_gui()
-    gui._fetch_activity = MagicMock(return_value=["entry"])
+    gui._fetch_activity = MagicMock(return_value={"entries": []})
+    gui._schedule_on_ui_thread = MagicMock()
     finished: list = []
-    gui._finish_activity_poll = lambda entries: finished.append(entries)
-
-    class _ImmediateThread:
-        def __init__(self, target, daemon=None):
-            self._target = target
-
-        def start(self):
-            self._target()
-
-    monkeypatch.setattr(app.threading, "Thread", _ImmediateThread)
+    gui._finish_activity_poll = lambda payload: finished.append(payload)
+    _StubThread.instances = []
+    monkeypatch.setattr(app.threading, "Thread", _StubThread)
 
     app.TalksReducerGUI._poll_activity(gui)
+    delay, callback, worker, result = gui.root.after.call_args.args
+
+    assert delay == app.TalksReducerGUI.ACTIVITY_RESULT_CHECK_MS
+    assert gui._activity_poll_job == "job"
+    assert finished == []
+
+    gui.root.after.reset_mock()
+    _StubThread.instances[0].finish()
+
+    gui.root.after.assert_not_called()
+    gui._schedule_on_ui_thread.assert_not_called()
+
+    callback(worker, result)
 
     gui._fetch_activity.assert_called_once_with(gui.local_server_url)
-    assert finished == [["entry"]]
+    assert finished == [{"entries": []}]
 
 
 def test_stop_activity_log_cancels_timer():
