@@ -1,6 +1,12 @@
 # Changelog
 
 
+## v1.10.5 - 2026-12-27
+
+### Bug Fixes
+
+- Stop the idle server-mode window from leaking memory on macOS
+
 ## v1.10.4 - 2026-12-17
 
 ### Bug Fixes
