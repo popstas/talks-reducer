@@ -334,6 +334,7 @@ class TalksReducerGUI:
         self._download_wait_job: Optional[str] = None
         self._download_wait_active: bool = False
         self._activity_poll_job: Optional[str] = None
+        self._activity_payload: Optional[dict] = None
         self._closing = False
         self.progress_var = tk.DoubleVar(value=0.0)
         self._progress_floor: float = 0.0
@@ -2274,9 +2275,14 @@ class TalksReducerGUI:
         threading.Thread(target=worker, daemon=True).start()
 
     def _finish_activity_poll(self, payload: Optional[dict]) -> None:
-        """Render the fetched *payload* (if any) and schedule the next poll."""
+        """Render a changed *payload* and schedule the next poll.
 
-        if payload is not None:
+        An unchanged payload must not touch any widget: Tk 8.6 on macOS leaks
+        memory on every redraw, which this idle loop turned into gigabytes.
+        """
+
+        if payload is not None and payload != self._activity_payload:
+            self._activity_payload = payload
             server = payload.get("server")
             if isinstance(server, dict):
                 server_url = server.get("url")

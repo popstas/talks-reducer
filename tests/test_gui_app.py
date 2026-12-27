@@ -1969,6 +1969,7 @@ def _make_activity_gui(server_managed: bool = True, url: str = "http://1.2.3.4:9
     gui.server_managed = server_managed
     gui.local_server_url = url
     gui._activity_poll_job = None
+    gui._activity_payload = None
     gui.tk = SimpleNamespace(NORMAL="normal", DISABLED="disabled", END="end")
     gui._taskbar = MagicMock()
     gui._schedule_on_ui_thread = lambda callback: callback()
@@ -2120,6 +2121,23 @@ def test_finish_activity_poll_renders_without_server_url():
 
     assert rendered == [[]]
     gui._update_local_server_url_display.assert_not_called()
+
+
+def test_finish_activity_poll_redraws_only_when_payload_changes():
+    gui = _make_activity_gui()
+    rendered: list = []
+    gui._render_activity = lambda entries: rendered.append(entries)
+    gui._update_local_server_url_display = MagicMock()
+    entry = {"timestamp": 1.0, "client_ip": "1.1.1.1", "action": "upload"}
+    server = {"url": "http://192.168.1.9:9005/"}
+
+    for entries in ([], [], [entry], [entry]):
+        payload = {"server": dict(server), "entries": list(entries)}
+        app.TalksReducerGUI._finish_activity_poll(gui, payload)
+
+    assert rendered == [[], [entry]]
+    assert gui._update_local_server_url_display.call_count == 2
+    assert gui.root.after.call_count == 4
 
 
 def test_finish_activity_poll_skips_render_on_error_but_reschedules():
